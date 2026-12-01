@@ -3,7 +3,7 @@
 <style>html,body{margin:0}:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}img{max-width:100%}[hidden]{display:none!important}</style>
 <title>درع الشاطبي | CYBER SHIELD</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Chakra+Petch:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Chakra+Petch:wght@400;600;700&display=swap">
 <style>
 /* Layout: one-screen app. A WebGL backdrop (shield, network globe, grid) sits behind HUD-framed screens;
    the command hub is three monitors bent on a CSS-3D arc. Single dark look by design (a security operations room). */
@@ -861,13 +861,48 @@ function typeInto(el, text, cps, done) {
   if (REDUCED) { el.textContent = text; if (done) done(); return; }
   const id = TM.every(() => { i++; el.textContent = text.slice(0, i); if (i % 2) sfx.type(); if (i >= text.length) { TM.stop(id); if (done) done(); } }, 1000 / (cps || 28));
 }
-/* file saving through the viewer (asks the viewer to confirm) */
+/* ---------- saving files: every route reports whether the file was really saved ----------
+   'saved'   the file was written (Claude viewer confirmed it, or the user picked a location and the write finished)
+   'shared'  the phone's share sheet completed (Save to Files / Save Image / another app)
+   'started' a normal browser download began (lands in the Downloads folder)
+   'cancel'  the person closed the dialog;  'busy' another save dialog is open;  'none' no way to save here */
 let DL = null;
-(async () => { try { if (window.claude && window.claude.use) DL = await window.claude.use('downloads'); } catch (e) { DL = null; } })();
+const IN_CLAUDE = !!(window.claude && window.claude.use);
+(async () => { try { if (IN_CLAUDE) DL = await window.claude.use('downloads'); } catch (e) { DL = null; } })();
+const SAVE = { name: '' };
+const MIME = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', csv: 'text/csv' };
+const COARSE = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
 async function saveFile(filename, data) {
-  if (!DL) return 'none';
-  try { await DL.save({ filename, data }); return 'saved'; }
-  catch (e) { const c = e && e.code; if (c === 'declined') return 'declined'; if (c === 'rate_limited') return 'busy'; return 'none'; }
+  const ext = (filename.split('.').pop() || '').toLowerCase(), mime = MIME[ext] || 'application/octet-stream';
+  SAVE.name = filename;
+  if (DL) {
+    try { await DL.save({ filename, data }); return 'saved'; }
+    catch (e) { const c = e && e.code; if (c === 'declined') return 'cancel'; if (c === 'rate_limited') return 'busy'; return 'none'; }
+  }
+  if (IN_CLAUDE) return 'none';
+  const blob = data instanceof Blob ? data : new Blob([data], { type: mime });
+  // desktop Chrome / Edge: the person picks where to save, and we know when the file is written
+  if (window.showSaveFilePicker && !COARSE) {
+    try {
+      const h = await window.showSaveFilePicker({ suggestedName: filename, types: [{ description: ext.toUpperCase(), accept: { [mime]: ['.' + ext] } }] });
+      const w = await h.createWritable(); await w.write(blob); await w.close();
+      SAVE.name = h.name || filename; return 'saved';
+    } catch (e) { if (e && e.name === 'AbortError') return 'cancel'; }
+  }
+  // phones and tablets: the share sheet offers Save Image / Save to Files, and tells us when it completes
+  try {
+    const file = new File([blob], filename, { type: mime });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: filename }); return 'shared'; }
+      catch (e) { if (e && e.name === 'AbortError') return 'cancel'; }
+    }
+  } catch (e) { }
+  // everywhere else: a normal download into the Downloads folder
+  try {
+    const u = URL.createObjectURL(blob), a = D.createElement('a');
+    a.href = u; a.download = filename; a.rel = 'noopener'; D.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 15000); return 'started';
+  } catch (e) { return 'none'; }
 }
 /* ============ screens: gate, intro, register, hub ============ */
 SCREENS.gate = () => {
@@ -1141,108 +1176,178 @@ SCREENS.finale = arg => {
   };
 };
 
-/* ============ certificate (A4 landscape, drawn on a canvas so the saved file matches the preview) ============ */
+/* ============ certificate (A4 landscape at 300 dpi, drawn on a canvas so the saved file matches the preview) ============ */
 function certDates(at) {
   const d = new Date(at || Date.now()); let h = '', g = '';
   try { h = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }).format(d); } catch (e) { }
   try { g = new Intl.DateTimeFormat('ar-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }).format(d); } catch (e) { g = d.toISOString().slice(0, 10); }
   return { h, g };
 }
+function certNo(p) {
+  const k = String(p.serverKey || p.rid || p.id || p.name); let h = 2166136261;
+  for (let i = 0; i < k.length; i++) { h ^= k.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  return 'SH-' + ('0000000' + h.toString(36).toUpperCase()).slice(-7);
+}
 async function drawCert(p, t) {
-  const FD = '"Noto Naskh Arabic","Traditional Arabic",Arial,serif', FB = '"Noto Naskh Arabic","Traditional Arabic",Arial,serif', FH = '"Chakra Petch",Consolas,monospace';
-  try { await Promise.race([Promise.all([D.fonts.load('700 60px "Noto Naskh Arabic"', 'شهادة'), D.fonts.load('500 30px "Noto Naskh Arabic"', 'شهادة'), D.fonts.load('400 30px "Noto Naskh Arabic"', 'شهادة'), D.fonts.load('700 30px "Chakra Petch"', 'CYBER')]), new Promise(r => setTimeout(r, 2500))]); } catch (e) { }
-  const W = 2000, H = 1414, c = D.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  const FA = '"Amiri","Noto Naskh Arabic",serif', FB = '"Noto Naskh Arabic","Traditional Arabic",Arial,serif', FH = '"Chakra Petch",Consolas,monospace';
+  try {
+    await Promise.race([Promise.all([
+      D.fonts.load('700 100px "Amiri"', 'شهادة إتمام'), D.fonts.load('400 34px "Amiri"', 'تُمنح للطالب'),
+      D.fonts.load('400 30px "Noto Naskh Arabic"', 'شهادة'), D.fonts.load('600 30px "Noto Naskh Arabic"', 'شهادة'), D.fonts.load('700 30px "Noto Naskh Arabic"', 'شهادة'),
+      D.fonts.load('600 30px "Chakra Petch"', 'CYBER 0123'), D.fonts.load('700 30px "Chakra Petch"', 'CYBER 0123')
+    ]), new Promise(r => setTimeout(r, 3500))]);
+  } catch (e) { }
+  const W = 2000, H = 1414, SC = 3508 / W, c = D.createElement('canvas');
+  c.width = 3508; c.height = 2480;
+  const x = c.getContext('2d'); x.scale(SC, SC);
+  const NAVY = '#0a1f44', INK = '#1e2b40', MUTE = '#5f6b7d', TEAL = '#0b7f86', NAME = '#0b3a7a', GOLD = '#b0832e', GOLD2 = '#dcb866', PAPER = '#fdfbf5', BAND = '#eef4f1';
   const txt = (s, px, py, font, color, align, dir) => { x.font = font; x.fillStyle = color; x.textAlign = align || 'center'; x.direction = dir || 'rtl'; x.textBaseline = 'alphabetic'; x.fillText(s, px, py); };
-  const NAVY = '#071a36', BLUE = '#0b4fa3', INK = '#1d2c44', MUTE = '#566a86';
-  x.fillStyle = '#fbfcfe'; x.fillRect(0, 0, W, H);
-  // faint network pattern
-  x.strokeStyle = 'rgba(11,79,163,.06)'; x.lineWidth = 2;
-  for (let i = 0; i < 26; i++) { const ax = (i * 337) % W, ay = 220 + (i * 211) % (H - 400), bx = (ax + 260 + (i * 53) % 200) % W, by = 220 + (ay + 140 + (i * 31) % 160) % (H - 400); x.beginPath(); x.moveTo(ax, ay); x.lineTo(bx, by); x.stroke(); x.beginPath(); x.arc(ax, ay, 6, 0, 7); x.stroke(); }
-  // bands
-  x.fillStyle = NAVY; x.fillRect(0, 0, W, 170); x.fillRect(0, H - 84, W, 84);
-  const g = x.createLinearGradient(0, 0, W, 0); g.addColorStop(0, '#38d6ff'); g.addColorStop(1, '#3dffa2'); x.fillStyle = g; x.fillRect(0, 170, W, 9); x.fillRect(0, H - 93, W, 9);
-  // frame
-  x.strokeStyle = BLUE; x.lineWidth = 4; x.strokeRect(50, 214, W - 100, H - 214 - 128);
-  x.strokeStyle = '#38b8e0'; x.lineWidth = 1.5; x.strokeRect(64, 228, W - 128, H - 228 - 142);
-  x.strokeStyle = '#0fbf84'; x.lineWidth = 7;
-  [[50, 214, 1, 1], [W - 50, 214, -1, 1], [50, H - 128, 1, -1], [W - 50, H - 128, -1, -1]].forEach(([cx, cy, sx, sy]) => { x.beginPath(); x.moveTo(cx + 70 * sx, cy); x.lineTo(cx, cy); x.lineTo(cx, cy + 70 * sy); x.stroke(); });
+  const fit = (s, weight, fam, size, max) => { let z = size; x.direction = 'rtl'; x.font = `${weight} ${z}px ${fam}`; while (x.measureText(s).width > max && z > size * 0.55) { z -= 2; x.font = `${weight} ${z}px ${fam}`; } return `${weight} ${z}px ${fam}`; };
+  const goldGrad = (x0, x1) => { const g = x.createLinearGradient(x0, 0, x1, 0); g.addColorStop(0, 'rgba(176,131,46,0)'); g.addColorStop(0.25, GOLD); g.addColorStop(0.5, GOLD2); g.addColorStop(0.75, GOLD); g.addColorStop(1, 'rgba(176,131,46,0)'); return g; };
+  const diamond = (cx, cy, r, fill) => { x.beginPath(); x.moveTo(cx, cy - r); x.lineTo(cx + r, cy); x.lineTo(cx, cy + r); x.lineTo(cx - r, cy); x.closePath(); x.fillStyle = fill; x.fill(); };
+  const star = (cx, cy, r) => {
+    [0, Math.PI / 4].forEach(a => { x.save(); x.translate(cx, cy); x.rotate(a); x.beginPath(); x.rect(-r * 0.7, -r * 0.7, r * 1.4, r * 1.4); x.fillStyle = NAVY; x.fill(); x.strokeStyle = GOLD2; x.lineWidth = 2; x.stroke(); x.restore(); });
+    x.beginPath(); x.arc(cx, cy, r * 0.32, 0, Math.PI * 2); x.fillStyle = GOLD2; x.fill();
+  };
+  const shield = (sx, sy, s) => { x.beginPath(); x.moveTo(sx, sy - 62 * s); x.bezierCurveTo(sx + 22 * s, sy - 52 * s, sx + 38 * s, sy - 50 * s, sx + 50 * s, sy - 48 * s); x.lineTo(sx + 50 * s, sy); x.bezierCurveTo(sx + 50 * s, sy + 32 * s, sx + 26 * s, sy + 52 * s, sx, sy + 66 * s); x.bezierCurveTo(sx - 26 * s, sy + 52 * s, sx - 50 * s, sy + 32 * s, sx - 50 * s, sy); x.lineTo(sx - 50 * s, sy - 48 * s); x.bezierCurveTo(sx - 38 * s, sy - 50 * s, sx - 22 * s, sy - 52 * s, sx, sy - 62 * s); x.closePath(); };
+
+  // paper
+  x.fillStyle = PAPER; x.fillRect(0, 0, W, H);
+  // security band with guilloche lines, clipped to the frame
+  x.save(); x.beginPath(); x.rect(36, 36, W - 72, H - 72); x.rect(96, 96, W - 192, H - 192); x.clip('evenodd');
+  x.fillStyle = BAND; x.fillRect(0, 0, W, H);
+  x.lineWidth = 0.9;
+  for (let j = -2; j < H / 9 + 2; j++) {
+    x.strokeStyle = j % 2 ? 'rgba(11,127,134,.30)' : 'rgba(10,31,68,.18)'; x.beginPath();
+    for (let X = 0; X <= W; X += 6) { const Y = j * 9 + 7 * Math.sin(X / 23 + j * 0.55) + 3 * Math.sin(X / 7.5); X ? x.lineTo(X, Y) : x.moveTo(X, Y); }
+    x.stroke();
+  }
+  x.restore();
+  x.strokeStyle = NAVY; x.lineWidth = 5; x.strokeRect(36, 36, W - 72, H - 72);
+  x.strokeStyle = GOLD; x.lineWidth = 2.5; x.strokeRect(96, 96, W - 192, H - 192);
+  x.strokeStyle = GOLD2; x.lineWidth = 1; x.strokeRect(105, 105, W - 210, H - 210);
+  [[66, 66], [W - 66, 66], [66, H - 66], [W - 66, H - 66]].forEach(([a, b]) => star(a, b, 26));
+  [[W / 2, 66], [W / 2, H - 66], [66, H / 2], [W - 66, H / 2]].forEach(([a, b]) => { diamond(a, b, 11, NAVY); diamond(a, b, 5, GOLD2); });
+
+  // watermark
+  x.save(); x.globalAlpha = 0.035; shield(W / 2, 800, 5.6); x.fillStyle = TEAL; x.fill(); x.restore();
+
   // header
-  txt(SCHOOL, W - 90, 82, `700 46px ${FD}`, '#ffffff', 'right');
-  txt('تعليم مكة المكرمة', W - 90, 132, `400 28px ${FB}`, '#9fd8f0', 'right');
-  txt('CYBER SHIELD', 90, 84, `700 44px ${FH}`, '#38d6ff', 'left', 'ltr');
-  txt('درع الشاطبي', 90, 134, `600 32px ${FD}`, '#ffffff', 'left');
-  // shield emblem
-  const sx = W / 2, sy = 172, k = 1.28;
-  const shp = s => { x.beginPath(); x.moveTo(sx, sy - 62 * s); x.bezierCurveTo(sx + 22 * s, sy - 52 * s, sx + 38 * s, sy - 50 * s, sx + 50 * s, sy - 48 * s); x.lineTo(sx + 50 * s, sy); x.bezierCurveTo(sx + 50 * s, sy + 32 * s, sx + 26 * s, sy + 52 * s, sx, sy + 66 * s); x.bezierCurveTo(sx - 26 * s, sy + 52 * s, sx - 50 * s, sy + 32 * s, sx - 50 * s, sy); x.lineTo(sx - 50 * s, sy - 48 * s); x.bezierCurveTo(sx - 38 * s, sy - 50 * s, sx - 22 * s, sy - 52 * s, sx, sy - 62 * s); x.closePath(); };
-  shp(k * 1.16); x.fillStyle = '#fbfcfe'; x.fill();
-  shp(k); const sgr = x.createLinearGradient(sx - 60, sy - 80, sx + 60, sy + 80); sgr.addColorStop(0, '#17406f'); sgr.addColorStop(1, '#061a36'); x.fillStyle = sgr; x.fill(); x.strokeStyle = '#38d6ff'; x.lineWidth = 5; x.stroke();
-  x.strokeStyle = '#3dffa2'; x.lineWidth = 11; x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); x.moveTo(sx - 22 * k, sy); x.lineTo(sx - 6 * k, sy + 17 * k); x.lineTo(sx + 26 * k, sy - 19 * k); x.stroke(); x.lineCap = 'butt';
-  // title + name
-  txt('شهادة إتمام تجربة درع الشاطبي للأمن السيبراني', W / 2, 372, `700 62px ${FD}`, NAVY);
-  txt('تُمنح للطالب', W / 2, 452, `500 36px ${FB}`, MUTE);
-  let ns = 96; x.font = `700 ${ns}px ${FD}`; x.direction = 'rtl'; while (x.measureText(p.name).width > 1500 && ns > 48) { ns -= 4; x.font = `700 ${ns}px ${FD}`; }
-  txt(p.name, W / 2, 572, `700 ${ns}px ${FD}`, BLUE);
-  x.fillStyle = g; x.fillRect(W / 2 - 330, 606, 660, 5);
-  // body, wrapped
+  txt(SCHOOL, W - 170, 185, `700 36px ${FB}`, NAVY, 'right');
+  txt('تعليم مكة المكرمة', W - 170, 230, `400 24px ${FB}`, MUTE, 'right');
+  txt('CYBER SHIELD', 170, 183, `700 34px ${FH}`, TEAL, 'left', 'ltr');
+  txt('درع الشاطبي للأمن السيبراني', 170, 228, `600 24px ${FB}`, MUTE, 'left');
+  const ex = W / 2, ey = 205;
+  x.beginPath(); x.arc(ex, ey + 2, 82, 0, Math.PI * 2); x.strokeStyle = GOLD2; x.lineWidth = 1.2; x.stroke();
+  x.beginPath(); x.arc(ex, ey + 2, 74, 0, Math.PI * 2); x.strokeStyle = GOLD; x.lineWidth = 3; x.stroke();
+  for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2; diamond(ex + Math.cos(a) * 78, ey + 2 + Math.sin(a) * 78, 1.6, GOLD); }
+  shield(ex, ey, 0.92); const sg = x.createLinearGradient(ex - 50, ey - 60, ex + 50, ey + 60); sg.addColorStop(0, '#17406f'); sg.addColorStop(1, '#061a36'); x.fillStyle = sg; x.fill(); x.strokeStyle = '#2bb8d6'; x.lineWidth = 3.5; x.stroke();
+  x.strokeStyle = '#2fd98f'; x.lineWidth = 8; x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); x.moveTo(ex - 20, ey); x.lineTo(ex - 5, ey + 15); x.lineTo(ex + 23, ey - 17); x.stroke(); x.lineCap = 'butt';
+
+  // title
+  txt('شهادة إتمام', W / 2, 384, `700 94px ${FA}`, NAVY);
+  x.font = `700 94px ${FA}`; const tw = x.measureText('شهادة إتمام').width / 2;
+  [-1, 1].forEach(sd => { const a = W / 2 + sd * (tw + 40), b = W / 2 + sd * (tw + 230); x.fillStyle = goldGrad(Math.min(a, b), Math.max(a, b)); x.fillRect(Math.min(a, b), 352, Math.abs(b - a), 2.5); diamond(a, 353, 7, GOLD); });
+  txt('تجربة درع الشاطبي للأمن السيبراني', W / 2, 474, `600 38px ${FB}`, TEAL);
+  txt('تُمنح للطالب', W / 2, 548, `400 36px ${FA}`, MUTE);
+  txt(p.name, W / 2, 652, fit(p.name, 700, FA, 106, 1300), NAME);
+  x.fillStyle = goldGrad(W / 2 - 360, W / 2 + 360); x.fillRect(W / 2 - 360, 737, 720, 2.5); diamond(W / 2, 738, 9, GOLD); diamond(W / 2, 738, 4, PAPER);
+
+  // citation
   const body = 'تقديرًا لإتمامه التجربة التعليمية التفاعلية في الأمن السيبراني وإظهاره الوعي والقدرة على اتخاذ القرارات الرقمية الآمنة.';
-  x.font = `500 36px ${FB}`; x.direction = 'rtl'; const words = body.split(' '), lines = []; let ln = '';
-  words.forEach(w => { const tt = ln ? ln + ' ' + w : w; if (x.measureText(tt).width > 1380 && ln) { lines.push(ln); ln = w; } else ln = tt; }); if (ln) lines.push(ln);
-  lines.forEach((l, i) => txt(l, W / 2, 690 + i * 62, `500 36px ${FB}`, INK));
-  // stats
-  const st = [['الرتبة الأمنية', RANKS[t.rank], 'rtl', FD], ['مجموع النقاط', `${t.pts} / ${MAXPTS}`, 'ltr', FH], ['نسبة الإتقان', `${t.mastery}%`, 'ltr', FH], ['تهديدات عولجت بنجاح', `${t.neutral} / 7`, 'ltr', FH]];
-  const bw = 400, gap = 28, x0 = (W - (bw * 4 + gap * 3)) / 2, by = 820;
+  x.font = `400 32px ${FB}`; x.direction = 'rtl'; const lines = []; let ln = '';
+  body.split(' ').forEach(w => { const tt = ln ? ln + ' ' + w : w; if (x.measureText(tt).width > 1240 && ln) { lines.push(ln); ln = w; } else ln = tt; }); if (ln) lines.push(ln);
+  lines.forEach((l, i) => txt(l, W / 2, 798 + i * 48, `400 32px ${FB}`, INK));
+
+  // achievement row
+  const rowY = 898, colW = 360, x0 = W / 2 - colW * 2;
+  x.fillStyle = '#e4d9bf'; x.fillRect(x0, rowY - 12, colW * 4, 1.5); x.fillRect(x0, rowY + 108, colW * 4, 1.5);
+  const st = [['الرتبة الأمنية', RANKS[t.rank], 'rtl'], ['مجموع النقاط', `${t.pts} / ${MAXPTS}`, 'ltr'], ['نسبة الإتقان', `${t.mastery}%`, 'ltr'], ['تهديدات عولجت بنجاح', `${t.neutral} / 7`, 'ltr']];
   st.forEach((s, i) => {
-    const bx = W - x0 - bw - i * (bw + gap);
-    x.fillStyle = '#eef4fb'; x.fillRect(bx, by, bw, 142); x.strokeStyle = '#b9cde6'; x.lineWidth = 2; x.strokeRect(bx, by, bw, 142); x.fillStyle = g; x.fillRect(bx, by, bw, 6);
-    txt(s[0], bx + bw / 2, by + 54, `500 28px ${FB}`, MUTE);
-    txt(s[1], bx + bw / 2, by + 112, `700 ${s[2] === 'rtl' ? 38 : 46}px ${s[3]}`, NAVY, 'center', s[2]);
+    const cx = W / 2 + colW * 1.5 - i * colW;
+    txt(s[0], cx, rowY + 26, `400 23px ${FB}`, MUTE);
+    txt(s[1], cx, rowY + 80, s[2] === 'rtl' ? fit(s[1], 700, FB, 33, colW - 30) : `700 38px ${FH}`, NAVY, 'center', s[2]);
+    if (i < 3) { x.fillStyle = GOLD2; x.fillRect(cx - colW / 2 - 0.75, rowY + 8, 1.5, 80); }
   });
-  // signatures
-  const sgy = 1034;
-  const sign = (cx, label, name) => { txt(label, cx, sgy, `500 28px ${FB}`, MUTE); txt(name, cx, sgy + 50, `700 38px ${FD}`, NAVY); x.strokeStyle = '#8fa3bf'; x.lineWidth = 2; x.setLineDash([3, 7]); x.beginPath(); x.moveTo(cx - 210, sgy + 142); x.lineTo(cx + 210, sgy + 142); x.stroke(); x.setLineDash([]); txt('التوقيع', cx, sgy + 174, `400 22px ${FB}`, '#8fa3bf'); };
-  sign(W - 420, 'إعداد وإشراف', AUTHOR); sign(420, 'مدير المدرسة', PRINCIPAL);
-  const dt = certDates(p.completedAt);
-  x.strokeStyle = '#b9cde6'; x.lineWidth = 2; x.setLineDash([6, 8]); x.beginPath(); x.arc(W / 2, sgy + 62, 76, 0, 6.3); x.stroke(); x.setLineDash([]);
-  txt('الختم', W / 2, sgy + 71, `400 24px ${FB}`, '#a9bbd3');
-  txt(`حُررت بتاريخ ${dt.h || dt.g}${dt.h && dt.g ? ' — الموافق ' + dt.g : ''}`, W / 2, H - 160, `400 24px ${FB}`, MUTE);
-  txt('كن خط الدفاع الأول في العالم الرقمي', W / 2, H - 32, `600 32px ${FD}`, '#ffffff');
+
+  // signatures + stamp space (left blank for the real signature and stamp)
+  const sgy = 1064;
+  const sign = (cx, label, name) => {
+    txt(label, cx, sgy, `400 25px ${FB}`, MUTE); txt(name, cx, sgy + 46, `700 33px ${FB}`, NAVY);
+    x.strokeStyle = '#a99c80'; x.lineWidth = 1.5; x.setLineDash([2, 6]); x.beginPath(); x.moveTo(cx - 200, sgy + 106); x.lineTo(cx + 200, sgy + 106); x.stroke(); x.setLineDash([]);
+    txt('التوقيع', cx, sgy + 134, `400 21px ${FB}`, '#9a8f78');
+  };
+  sign(W - 470, 'إعداد وإشراف', AUTHOR); sign(470, 'مدير المدرسة', PRINCIPAL);
+  x.strokeStyle = '#cdbd9b'; x.lineWidth = 1.5; x.setLineDash([5, 7]); x.beginPath(); x.arc(W / 2, sgy + 62, 70, 0, Math.PI * 2); x.stroke(); x.setLineDash([]);
+  txt('ختم المدرسة', W / 2, sgy + 70, `400 22px ${FB}`, '#b3a383');
+
+  // footer
+  x.fillStyle = '#e4d9bf'; x.fillRect(170, 1236, W - 340, 1.5);
+  const dt = certDates(p.completedAt), no = certNo(p);
+  txt(`حُررت بتاريخ ${dt.h || dt.g}${dt.h && dt.g ? ' هـ، الموافق ' + dt.g + ' م' : ''}`.replace(' هـ هـ', ' هـ'), W / 2, 1280, `400 22px ${FB}`, MUTE);
+  x.font = `400 22px ${FB}`; x.direction = 'rtl'; const lw = x.measureText('رقم الشهادة: ').width;
+  txt('رقم الشهادة: ', W - 170, 1280, `400 22px ${FB}`, MUTE, 'right');
+  txt(no, W - 170 - lw, 1280, `600 22px ${FH}`, NAVY, 'right', 'ltr');
+  txt('كن خط الدفاع الأول في العالم الرقمي', 170, 1280, `600 22px ${FB}`, TEAL, 'left');
   return c;
 }
 SCREENS.cert = arg => {
   const tp = arg && arg.pid && TEACHER_OK ? (arg.prof || S.profiles[arg.pid]) : null;
   const p = tp || prof(); if (!p) return SCREENS.gate();
   const t = totals(p); if (!t.finalOk) return tp ? SCREENS.teacher() : SCREENS.hub();
-  let canvas = null; const fname = 'شهادة-درع-الشاطبي-' + p.name.trim().replace(/\s+/g, '-');
-  const note = (m, k) => { const n = $('#cNote'); if (n) { n.textContent = m; n.className = 'chip ' + (k || ''); n.style.whiteSpace = 'normal'; n.hidden = false; } };
-  const fallback = () => note('الحفظ المباشر غير متاح في طريقة العرض هذه. اضغط مطوّلًا على صورة الشهادة (أو بالزر الأيمن) واختر حفظ الصورة، ثم اطبعها بحجم A4 أفقي.', 'warn');
-  const out = r => { if (r === 'started') { note('بدأ تنزيل الملف. إن لم يظهر، اضغط مطوّلًا على صورة الشهادة (أو بالزر الأيمن) واحفظها.', 'ok'); sfx.ok(); } else if (r === 'saved') { note('تم تجهيز الملف للحفظ. اطبعه بحجم A4 أفقي.', 'ok'); sfx.ok(); } else if (r === 'declined') note('أُلغي الحفظ.', 'warn'); else if (r === 'busy') note('توجد نافذة حفظ مفتوحة. أكملها ثم حاول مرة أخرى.', 'warn'); else fallback(); };
+  const base = 'شهادة-درع-الشاطبي-' + p.name.trim().replace(/\s+/g, '-'), files = { pdf: null, png: null };
+  let busy = false;
+  const status = (kind, title, text) => { const n = $('#cNote'); if (!n) return; n.hidden = false; n.innerHTML = fbHTML(kind, title, text); n.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+  const longPress = 'اضغط مطوّلًا على صورة الشهادة (أو بالزر الأيمن على الكمبيوتر) واختر «حفظ الصورة».';
+  const report = (r, kind) => {
+    const what = kind === 'pdf' ? 'ملف PDF' : 'الصورة';
+    if (r === 'saved') { sfx.win(); status('ok', 'تم حفظ الشهادة', `حُفظ ${what} باسم «${esc(SAVE.name)}». افتحه للتأكد ثم اطبعه بحجم A4 أفقي.`); }
+    else if (r === 'shared') { sfx.win(); status('ok', 'تم حفظ الشهادة', `اكتمل الحفظ من قائمة المشاركة. ستجد ${what} حيث اخترت: «الصور» أو تطبيق «الملفات».`); }
+    else if (r === 'started') { sfx.ok(); status('ok', 'بدأ تنزيل الشهادة', `يُحفظ ${what} باسم «${esc(SAVE.name)}» في مجلد التنزيلات (Downloads). إن لم تجده: ${longPress}`); }
+    else if (r === 'cancel') status('mid', 'لم تُحفظ الشهادة', 'أغلقت نافذة الحفظ قبل الإتمام. اضغط زر التحميل مرة أخرى.');
+    else if (r === 'busy') status('mid', 'نافذة حفظ مفتوحة', 'أكمل نافذة الحفظ المفتوحة أو أغلقها، ثم حاول مرة أخرى.');
+    else status('mid', 'الحفظ المباشر غير متاح هنا', longPress);
+  };
+  const dl = async kind => {
+    if (busy || !files[kind]) return; busy = true;
+    try { report(await saveFile(base + '.' + kind, files[kind]), kind); } finally { busy = false; }
+  };
   return {
     hud: 'bare', mood: 'green',
     html: `<div class="certbox">
       <div class="mhead" style="width:100%"><div class="ttl"><span class="en">Analyst Certificate</span><h2>شهادة المحلل الأمني</h2></div><button class="btn ghost sm" data-act="backFin">رجوع</button></div>
-      <div id="cView" class="empty">جارٍ إصدار الشهادة…</div>
-      <div class="row c"><button class="btn big solid" data-act="pdf" disabled>${ico('doc')} حفظ الشهادة PDF</button><button class="btn" data-act="png" disabled>حفظ كصورة PNG</button></div>
-      <p class="chip" id="cNote" hidden></p>
-      <p class="muted" style="font-size:.85rem;text-align:center">الشهادة بحجم A4 أفقي. مساحتا التوقيع والختم تُتركان فارغتين ليوقّعهما المسؤول بعد الطباعة.</p>
+      <div id="cView" class="empty">جارٍ إصدار الشهادة بدقة الطباعة…</div>
+      <p class="muted" style="font-size:.88rem;text-align:center">رقم الشهادة: <b class="num">${certNo(p)}</b> · مقاس A4 أفقي بدقة 300 نقطة للطباعة</p>
+      <div class="row c"><button class="btn big solid" data-act="pdf" disabled>${ico('doc')} تحميل الشهادة PDF</button><button class="btn big" data-act="png" disabled>تحميل الشهادة صورة</button></div>
+      <div id="cNote" aria-live="polite" style="width:100%;max-width:40rem" hidden></div>
+      <p class="muted" style="font-size:.85rem;text-align:center">مساحتا التوقيع وختم المدرسة تُتركان فارغتين ليوقّعهما المسؤول بعد الطباعة.</p>
       <div class="row c">${tp ? '<button class="btn ghost" data-act="backFin">العودة إلى لوحة المعلم</button>' : '<button class="btn ghost" data-act="toHub">مركز القيادة</button><button class="btn ghost" data-act="closing">المشهد الختامي</button><button class="btn ghost" data-act="myCode">إرسال نتيجتي للمعلم</button>'}</div>
     </div>`,
     acts: {
       backFin() { if (tp) go('teacher'); else go('finale', { act: 2 }); },
       closing() { go('finale', { act: 3 }); },
-      async pdf() {
-        if (!canvas) return; const J = window.jspdf && window.jspdf.jsPDF;
-        if (!J) { note('مكتبة PDF لم تُحمَّل على هذا الاتصال. استخدم الحفظ كصورة.', 'warn'); return; }
-        try { const pdf = new J({ orientation: 'landscape', unit: 'mm', format: 'a4' }); pdf.addImage(canvas.toDataURL('image/jpeg', 0.94), 'JPEG', 0, 0, 297, 210); out(await saveFile(fname + '.pdf', pdf.output('blob'))); }
-        catch (e) { note('تعذّر إنشاء ملف PDF. استخدم الحفظ كصورة.', 'bad'); }
-      },
-      png() { if (!canvas) return; canvas.toBlob(async b => { if (!b) return fallback(); out(await saveFile(fname + '.png', b)); }, 'image/png'); }
+      pdf() { dl('pdf'); },
+      png() { dl('png'); }
     },
     init(scr) {
-      drawCert(p, t).then(c => {
-        canvas = c; const v = $('#cView', scr); if (!v) return;
-        const img = new Image(); img.alt = `شهادة إتمام تجربة درع الشاطبي للأمن السيبراني باسم ${p.name}`; img.src = c.toDataURL('image/jpeg', 0.9);
-        v.className = ''; v.innerHTML = ''; v.appendChild(img); $$('[data-act="pdf"],[data-act="png"]', scr).forEach(b => b.disabled = false); sfx.win();
-      }).catch(() => { const v = $('#cView', scr); if (v) v.textContent = 'تعذّر رسم الشهادة على هذا المتصفح.'; });
+      drawCert(p, t).then(c => new Promise(res => {
+        const v = $('#cView', scr); if (!v) return;
+        const img = new Image(); img.alt = `شهادة إتمام تجربة درع الشاطبي للأمن السيبراني باسم ${p.name}`; img.src = c.toDataURL('image/jpeg', 0.85);
+        v.className = ''; v.innerHTML = ''; v.appendChild(img); sfx.win();
+        c.toBlob(b => {
+          files.png = b; const bp = $('[data-act="png"]', scr); if (bp && b) bp.disabled = false;
+          const J = window.jspdf && window.jspdf.jsPDF;
+          if (J) {
+            try {
+              const pdf = new J({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
+              pdf.setProperties({ title: 'شهادة إتمام تجربة درع الشاطبي للأمن السيبراني', subject: p.name, author: SCHOOL, creator: 'درع الشاطبي | CYBER SHIELD' });
+              pdf.addImage(c.toDataURL('image/jpeg', 0.93), 'JPEG', 0, 0, 297, 210, undefined, 'FAST');
+              files.pdf = pdf.output('blob'); const bd = $('[data-act="pdf"]', scr); if (bd) bd.disabled = false;
+            } catch (e) { status('mid', 'تعذّر تجهيز ملف PDF', 'يمكنك تحميل الشهادة صورة بدقة الطباعة نفسها.'); }
+          } else status('mid', 'ملف PDF غير متاح على هذا الاتصال', 'يمكنك تحميل الشهادة صورة بدقة الطباعة نفسها.');
+          res();
+        }, 'image/png');
+      })).catch(() => { const v = $('#cView', scr); if (v) v.textContent = 'تعذّر رسم الشهادة على هذا المتصفح.'; });
     }
   };
 };
@@ -2066,7 +2171,7 @@ SCREENS.teacher = arg => {
       reset(el) { const p = S.profiles[el.dataset.id]; if (!p) return; confirmBox(`إعادة ضبط تجربة «${esc(p.name)}»؟ تُحذف نتائجه كلها من هذا الجهاز ويبدأ من جديد.`, 'إعادة الضبط', () => { delete S.profiles[p.id]; if (S.current === p.id) S.current = null; save(); toast('أُعيد ضبط تجربة الطالب', 'ok'); re(); }, true); },
       async csv() {
         const txt = csvText(), r = await saveFile('نتائج-درع-الشاطبي.csv', txt);
-        if (r === 'saved') { toast('تم تجهيز ملف CSV للحفظ', 'ok'); return; } if (r === 'declined') return;
+        if (r === 'saved' || r === 'shared' || r === 'started') { toast(r === 'started' ? 'بدأ تنزيل ملف CSV إلى مجلد التنزيلات' : 'تم حفظ ملف CSV', 'ok'); return; } if (r === 'cancel') return;
         const o = $('#csvOut'); if (o) o.innerHTML = `<div class="panel stack"><p class="muted" style="font-size:.9rem">الحفظ المباشر غير متاح في طريقة العرض هذه. انسخ النص والصقه في ملف باسم ينتهي بـ ‎.csv ثم افتحه في Excel.</p><textarea class="inp ltr" id="csvTa" readonly rows="6">${esc(txt.slice(1))}</textarea><div class="row"><button class="btn solid" data-act="copyTa" data-ta="csvTa">نسخ النص</button></div></div>`;
       },
       tCert(el) { go('cert', { pid: el.dataset.id }); },
@@ -2145,7 +2250,7 @@ async function flush() {
     const p = S.profiles[id];
     if (!p || p.guest) { SYNC.pending.delete(id); continue; }
     SYNC.state = 'saving'; markSync();
-    try { await api('saveProfile', syncPayload(p)); SYNC.pending.delete(id); SYNC.state = 'ok'; }
+    try { const r = await api('saveProfile', syncPayload(p)); if (r && r.key && p.serverKey !== r.key) { p.serverKey = r.key; save(); } SYNC.pending.delete(id); SYNC.state = 'ok'; }
     catch (e) { SYNC.state = 'fail'; break; }
   }
   SYNC.busy = false; markSync();
@@ -2161,16 +2266,6 @@ const _hub = SCREENS.hub;
 SCREENS.hub = arg => { if (arg && arg.fresh) queueSync(prof()); return _hub(arg); };
 
 GLOBAL.myCode = () => modalBox(`<h3 class="q">حفظ النتيجة</h3><p>${esc(syncText() || 'نتائجك تُحفظ تلقائيًا في سجل المعلم بعد كل مهمة.')}</p>`);
-
-/* ---------- downloads: a normal browser download, with the long-press fallback on the certificate ---------- */
-saveFile = async function (filename, data) {
-  try {
-    const blob = data instanceof Blob ? data : new Blob([data], { type: 'application/octet-stream' });
-    const u = URL.createObjectURL(blob), a = D.createElement('a');
-    a.href = u; a.download = filename; a.rel = 'noopener'; D.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(u), 8000); return 'started';
-  } catch (e) { return 'none'; }
-};
 
 /* ---------- honor board from the sheet ---------- */
 let TOK = null; try { TOK = sessionStorage.getItem('cs.tok'); } catch (e) { }
@@ -2226,7 +2321,7 @@ function tLoad() {
 function tCall(fn, args, okMsg, tab) {
   return api(fn, TOK, ...args).then(r => { if (okMsg) toast(typeof okMsg === 'function' ? okMsg(r) : okMsg, 'ok'); return tLoad(); }).then(() => go('teacher', { tab }, true)).catch(tFail);
 }
-const asProf = r => ({ id: r.key, rid: r.rid, name: r.name, grade: r.grade, avatar: r.avatar, missions: r.missions, completedAt: r.completedAt });
+const asProf = r => ({ id: r.key, serverKey: r.key, rid: r.rid, name: r.name, grade: r.grade, avatar: r.avatar, missions: r.missions, completedAt: r.completedAt });
 
 SCREENS.teacher = arg => {
   if (!TOK) return {
