@@ -119,6 +119,7 @@ textarea.inp{min-height:7rem;resize:vertical;line-height:1.7}
 .brand .lat{font-size:.62em;letter-spacing:.12em;color:var(--mood);white-space:nowrap}
 .slogan{font-size:1.1rem;color:var(--muted)}
 .ident{display:flex;flex-direction:column;align-items:center;gap:.35rem;padding-top:.9rem;margin-top:.4rem;border-top:1px solid var(--line);width:100%;max-width:40rem}
+.ident-d{font-size:.82rem;color:var(--muted);line-height:1.4}
 .ident-s{font:600 1.02rem var(--f-display);color:var(--text)}
 .ident-r{display:flex;flex-wrap:wrap;justify-content:center;gap:.3rem 2rem;font-size:.92rem}
 .ident-r span{display:flex;flex-direction:column;align-items:center;line-height:1.5}
@@ -596,7 +597,7 @@ function avatar(i) {
   return `<svg class="av" viewBox="0 0 64 64" role="img" aria-label="${n}"><path d="M32 2 58 17v30L32 62 6 47V17z" fill="#071a34" stroke="${c}" stroke-width="2"/><path d="M17 52c2-9 8-13 15-13s13 4 15 13z" fill="#0b1f3d" stroke="${c}" stroke-width="2"/>${head}${extra}</svg>`;
 }
 const shieldSVG = () => `<svg class="shield2d" viewBox="-60 -70 120 140" aria-hidden="true"><defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#17406f"/><stop offset="1" stop-color="#061a36"/></linearGradient></defs><path d="M0-62C22-52 38-50 50-48V0C50 32 26 52 0 66-26 52-50 32-50 0V-48C-38-50-22-52 0-62Z" fill="url(#sg)" stroke="var(--mood)" stroke-width="2.500"/><path d="M0-44C16-37 27-36 36-34V0C36 22 19 37 0 47-19 37-36 22-36 0V-34C-27-36-16-37 0-44Z" fill="none" stroke="var(--mood)" stroke-width="1.200" opacity=".7"/><path d="M-17 0-5 13 20-15" fill="none" stroke="var(--mood)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const ident = () => `<div class="ident"><div class="ident-s">${SCHOOL}</div><div class="ident-r"><span><small>إعداد وإشراف</small>${AUTHOR}</span><span><small>مدير المدرسة</small>${PRINCIPAL}</span></div></div>`;
+const ident = () => `<div class="ident"><div class="ident-d">الإدارة العامة للتعليم بمنطقة مكة المكرمة</div><div class="ident-s">${SCHOOL}</div><div class="ident-r"><span><small>إعداد وإشراف</small>${AUTHOR}</span><span><small>مدير المدرسة</small>${PRINCIPAL}</span></div></div>`;
 const brand = () => `<h1 class="brand">درع الشاطبي<span class="bar">|</span><span class="lat">CYBER SHIELD</span></h1>`;
 
 /* ---------- timers ---------- */
@@ -1233,9 +1234,9 @@ async function drawCert(p, t) {
   x.save(); x.globalAlpha = 0.035; shield(W / 2, 800, 5.6); x.fillStyle = TEAL; x.fill(); x.restore();
 
   // header
-  txt(SCHOOL, W - 170, 185, `700 36px ${FB}`, NAVY, 'right');
-  txt('تعليم مكة المكرمة', W - 170, 230, `400 24px ${FB}`, MUTE, 'right');
-  txt('CYBER SHIELD', 170, 183, `700 34px ${FH}`, TEAL, 'left', 'ltr');
+  txt('الإدارة العامة للتعليم بمنطقة مكة المكرمة', W - 170, 172, `600 25px ${FB}`, MUTE, 'right');
+  txt(SCHOOL, W - 170, 222, `700 36px ${FB}`, NAVY, 'right');
+  txt('CYBER SHIELD', 170, 182, `700 34px ${FH}`, TEAL, 'left', 'ltr');
   txt('درع الشاطبي للأمن السيبراني', 170, 228, `600 24px ${FB}`, MUTE, 'left');
   const ex = W / 2, ey = 205;
   x.beginPath(); x.arc(ex, ey + 2, 82, 0, Math.PI * 2); x.strokeStyle = GOLD2; x.lineWidth = 1.2; x.stroke();
