@@ -3,7 +3,7 @@
 <style>html,body{margin:0}:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}img{max-width:100%}[hidden]{display:none!important}</style>
 <title>درع الشاطبي | CYBER SHIELD</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@400;600;700&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Chakra+Petch:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Chakra+Petch:wght@400;600;700&display=swap">
 <style>
 /* Layout: one-screen app. A WebGL backdrop (shield, network globe, grid) sits behind HUD-framed screens;
    the command hub is three monitors bent on a CSS-3D arc. Single dark look by design (a security operations room). */
@@ -14,8 +14,8 @@
   --cyan:#38d6ff; --green:#3dffa2; --red:#ff4d5e; --amber:#ffb547; --gold:#ffd166; --silver:#c9d6e8; --bronze:#e09a5f;
   --text:#dcefff; --muted:#86a3c6; --ink:#021018;
   --paper:#f4f7fb; --paper-ink:#18263a; --paper-mute:#5b6b82; --paper-line:#d5deea;
-  --f-display:'Reem Kufi','Noto Kufi Arabic',Tahoma,sans-serif;
-  --f-body:'IBM Plex Sans Arabic','Segoe UI',Tahoma,sans-serif;
+  --f-display:'Noto Naskh Arabic','Traditional Arabic','Arial',serif;
+  --f-body:'Noto Naskh Arabic','Traditional Arabic','Arial',serif;
   --f-hud:'Chakra Petch','Consolas','Courier New',monospace;
   --mood:#38d6ff;
 }
@@ -1149,8 +1149,8 @@ function certDates(at) {
   return { h, g };
 }
 async function drawCert(p, t) {
-  const FD = '"Reem Kufi","Noto Kufi Arabic",Tahoma,sans-serif', FB = '"IBM Plex Sans Arabic","Segoe UI",Tahoma,sans-serif', FH = '"Chakra Petch",Consolas,monospace';
-  try { await Promise.race([Promise.all([D.fonts.load('700 60px "Reem Kufi"', 'شهادة'), D.fonts.load('500 30px "IBM Plex Sans Arabic"', 'شهادة'), D.fonts.load('600 30px "IBM Plex Sans Arabic"', 'شهادة'), D.fonts.load('700 30px "Chakra Petch"', 'CYBER')]), new Promise(r => setTimeout(r, 2500))]); } catch (e) { }
+  const FD = '"Noto Naskh Arabic","Traditional Arabic",Arial,serif', FB = '"Noto Naskh Arabic","Traditional Arabic",Arial,serif', FH = '"Chakra Petch",Consolas,monospace';
+  try { await Promise.race([Promise.all([D.fonts.load('700 60px "Noto Naskh Arabic"', 'شهادة'), D.fonts.load('500 30px "Noto Naskh Arabic"', 'شهادة'), D.fonts.load('400 30px "Noto Naskh Arabic"', 'شهادة'), D.fonts.load('700 30px "Chakra Petch"', 'CYBER')]), new Promise(r => setTimeout(r, 2500))]); } catch (e) { }
   const W = 2000, H = 1414, c = D.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
   const txt = (s, px, py, font, color, align, dir) => { x.font = font; x.fillStyle = color; x.textAlign = align || 'center'; x.direction = dir || 'rtl'; x.textBaseline = 'alphabetic'; x.fillText(s, px, py); };
   const NAVY = '#071a36', BLUE = '#0b4fa3', INK = '#1d2c44', MUTE = '#566a86';
