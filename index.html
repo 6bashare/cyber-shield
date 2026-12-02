@@ -503,7 +503,7 @@ const norm = s => String(s).trim().replace(/\s+/g, ' ').replace(/[أإآ]/g, 'ا
 const first = n => String(n).trim().split(/\s+/)[0];
 const REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const SCHOOL = 'ثانوية الإمام الشاطبي بنين بمدركة', AUTHOR = 'أ. عبدالرحيم حسن العمري', PRINCIPAL = 'أ. نمر شليويح العتيبي';
+const SCHOOL = 'ثانوية الإمام الشاطبي بنين بمدركة', AUTHOR = 'أ. عبدالرحيم حسن العمري', PRINCIPAL = 'أ. نمر شليويح العتيبي', LEADER = 'أ. فهد عويض العتيبي';
 const RANKS = ['متدرب سيبراني', 'مستكشف التهديدات', 'محلل أمن معلومات', 'خبير الدفاع السيبراني', 'قائد درع الشاطبي'];
 const GRADES = ['الأول الثانوي', 'الثاني الثانوي', 'الثالث الثانوي'];
 const MISSIONS = [
@@ -597,7 +597,7 @@ function avatar(i) {
   return `<svg class="av" viewBox="0 0 64 64" role="img" aria-label="${n}"><path d="M32 2 58 17v30L32 62 6 47V17z" fill="#071a34" stroke="${c}" stroke-width="2"/><path d="M17 52c2-9 8-13 15-13s13 4 15 13z" fill="#0b1f3d" stroke="${c}" stroke-width="2"/>${head}${extra}</svg>`;
 }
 const shieldSVG = () => `<svg class="shield2d" viewBox="-60 -70 120 140" aria-hidden="true"><defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#17406f"/><stop offset="1" stop-color="#061a36"/></linearGradient></defs><path d="M0-62C22-52 38-50 50-48V0C50 32 26 52 0 66-26 52-50 32-50 0V-48C-38-50-22-52 0-62Z" fill="url(#sg)" stroke="var(--mood)" stroke-width="2.500"/><path d="M0-44C16-37 27-36 36-34V0C36 22 19 37 0 47-19 37-36 22-36 0V-34C-27-36-16-37 0-44Z" fill="none" stroke="var(--mood)" stroke-width="1.200" opacity=".7"/><path d="M-17 0-5 13 20-15" fill="none" stroke="var(--mood)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const ident = () => `<div class="ident"><div class="ident-d">الإدارة العامة للتعليم بمنطقة مكة المكرمة</div><div class="ident-s">${SCHOOL}</div><div class="ident-r"><span><small>إعداد وإشراف</small>${AUTHOR}</span><span><small>مدير المدرسة</small>${PRINCIPAL}</span></div></div>`;
+const ident = () => `<div class="ident"><div class="ident-d">الإدارة العامة للتعليم بمنطقة مكة المكرمة</div><div class="ident-s">${SCHOOL}</div><div class="ident-r"><span><small>إعداد وإشراف</small>${AUTHOR}</span><span><small>رائد النشاط</small>${LEADER}</span><span><small>مدير المدرسة</small>${PRINCIPAL}</span></div></div>`;
 const brand = () => `<h1 class="brand">درع الشاطبي<span class="bar">|</span><span class="lat">CYBER SHIELD</span></h1>`;
 
 /* ---------- timers ---------- */
@@ -1275,12 +1275,13 @@ async function drawCert(p, t) {
   const sgy = 1064;
   const sign = (cx, label, name) => {
     txt(label, cx, sgy, `400 25px ${FB}`, MUTE); txt(name, cx, sgy + 46, `700 33px ${FB}`, NAVY);
-    x.strokeStyle = '#a99c80'; x.lineWidth = 1.5; x.setLineDash([2, 6]); x.beginPath(); x.moveTo(cx - 200, sgy + 106); x.lineTo(cx + 200, sgy + 106); x.stroke(); x.setLineDash([]);
+    x.strokeStyle = '#a99c80'; x.lineWidth = 1.5; x.setLineDash([2, 6]); x.beginPath(); x.moveTo(cx - 165, sgy + 106); x.lineTo(cx + 165, sgy + 106); x.stroke(); x.setLineDash([]);
     txt('التوقيع', cx, sgy + 134, `400 21px ${FB}`, '#9a8f78');
   };
-  sign(W - 470, 'إعداد وإشراف', AUTHOR); sign(470, 'مدير المدرسة', PRINCIPAL);
-  x.strokeStyle = '#cdbd9b'; x.lineWidth = 1.5; x.setLineDash([5, 7]); x.beginPath(); x.arc(W / 2, sgy + 62, 70, 0, Math.PI * 2); x.stroke(); x.setLineDash([]);
-  txt('ختم المدرسة', W / 2, sgy + 70, `400 22px ${FB}`, '#b3a383');
+  sign(W - 440, 'إعداد وإشراف', AUTHOR); sign(W / 2, 'رائد النشاط', LEADER); sign(440, 'مدير المدرسة', PRINCIPAL);
+  const stx = (W / 2 - 165 + 440 + 165) / 2;
+  x.strokeStyle = '#cdbd9b'; x.lineWidth = 1.5; x.setLineDash([5, 7]); x.beginPath(); x.arc(stx, sgy + 62, 62, 0, Math.PI * 2); x.stroke(); x.setLineDash([]);
+  txt('الختم', stx, sgy + 70, `400 21px ${FB}`, '#b3a383');
 
   // footer
   x.fillStyle = '#e4d9bf'; x.fillRect(170, 1236, W - 340, 1.5);
